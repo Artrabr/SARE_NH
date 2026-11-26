@@ -244,6 +244,57 @@ class ReservationDB
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    /**
+     * @return Reservation[]
+     */
+    public function getReservationsBySlotAndDate(int $slotId, string $reservationDate): array
+    {
+        if ($slotId < 1) {
+            throw new InvalidArgumentException('um id de sala é exigido');
+        }
+
+        if (
+            !preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $reservationDate, $dateParts) ||
+            !checkdate((int) $dateParts[2], (int) $dateParts[3], (int) $dateParts[1])
+        ) {
+            throw new InvalidArgumentException('data invalida');
+        }
+
+        $stmt = $this->pdo->prepare(
+            'SELECT reserved_slot_id, reserved_slot_user_id, reserved_slot_slot_id,
+                    reserved_slot_topic, reserved_slot_start_time, reserved_slot_end_time,
+                    reserved_slot_date, reserved_slot_reason, reserved_slot_at,
+                    reserved_slot_status
+             FROM `reservation`
+             WHERE reserved_slot_slot_id = :slot_id
+               AND reserved_slot_date = :reservation_date
+               AND reserved_slot_status IN (\'pending\', \'confirmed\')
+             ORDER BY reserved_slot_start_time'
+        );
+        $stmt->execute([
+            'slot_id' => $slotId,
+            'reservation_date' => $reservationDate,
+        ]);
+
+        $reservations = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $reservations[] = new Reservation(
+                (int) $row['reserved_slot_id'],
+                (int) $row['reserved_slot_user_id'],
+                (int) $row['reserved_slot_slot_id'],
+                $row['reserved_slot_topic'],
+                $row['reserved_slot_start_time'],
+                $row['reserved_slot_end_time'],
+                $row['reserved_slot_date'],
+                $row['reserved_slot_reason'],
+                $row['reserved_slot_at'],
+                $row['reserved_slot_status']
+            );
+        }
+
+        return $reservations;
+    }
+
     public function createReservation(
         int $userId,
         int $slotId,

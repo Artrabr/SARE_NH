@@ -45,7 +45,7 @@ if ($showMapHint) {
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <link rel="icon" type="image/x-icon" href=""><!--LOGO DO SITE-->
+    <link rel="icon" type="image/x-icon" href="midia/img/icone-reservas-ifsul-nh.svg"><!--LOGO DO SITE-->
     <title>SARENH</title>
     <link href="public_css/index_style.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css" />
@@ -148,7 +148,7 @@ if ($showMapHint) {
                 </tbody>
               </table>
             </div>
-            <button type="button" class="btn btn-primary" data-close-slot>Ver disponibilidades</button>
+            <button type="button" class="btn btn-primary" data-show-availability>Ver disponibilidades</button>
           </div>
           
           <!-----------------Se o usuario estiver logado, ele podera reservar o horario tudo continua no bloco----------------->
@@ -221,6 +221,49 @@ if ($showMapHint) {
           <?php endif; ?>
         </section>
       </template>
+
+      <div id="panels-wrapper" class="modal-panels-wrapper"></div>
+
+      <template id="availability-template">
+        <section class="availability-panel" aria-label="Disponibilidade da sala" tabindex="-1">
+          <header class="availability-header">
+            <div>
+              <h2>Reservas de <span data-avail-room></span></h2>
+              <p><strong>Data selecionada:</strong> <span data-availability-date-label></span></p>
+            </div>
+            <button type="button" class="close-button" data-close-availability aria-label="Voltar às informações da sala">×</button>
+          </header>
+
+          <label class="availability-date-field">
+            <span>Consultar outra data</span>
+            <input type="date" data-availability-date required>
+          </label>
+
+          <p class="availability-message" data-availability-message role="status" aria-live="polite"></p>
+          <div class="availability-list" data-availability-list></div>
+        </section>
+      </template>
+
+      <!-- Template de cada linha de horário -->
+      <template id="availability-item-template">
+        <section class="avail-item">
+          <div class="avail-time-row">
+            <div class="avail-icon">👤</div>
+            <div class="avail-start" data-item-start>09:00</div>
+            <div class="avail-end" data-item-end>10:30</div>
+          </div>
+
+          <!-- Bloco expansível no :hover -->
+          <div class="avail-details">
+            <div class="avail-texts">
+              <p><strong>Matéria:</strong> <span data-item-topic></span></p>
+              <p><strong>Justificativa:</strong> <span data-item-reason></span></p>
+            </div>
+            <button type="button" class="btn-next-period" data-select-next>Selecionar o próximo período</button>
+          </div>
+        </section>
+      </template>
+
       <div id="slot-feedback" class="slot-feedback" role="status" aria-live="polite" hidden></div>
     </main>
     
@@ -545,9 +588,15 @@ if ($showMapHint) {
         const mainContainer = document.getElementById("main-container");
         const siteNav = document.getElementById("site-nav");
         const slotTemplate = document.getElementById("slot-info-template");
+        const panelsWrapper = document.getElementById("panels-wrapper");
+        const availabilityTemplate = document.getElementById("availability-template");
+        const availabilityItemTemplate = document.getElementById("availability-item-template");
         const slotFeedback = document.getElementById("slot-feedback");
         let currentSlotPanel = null;
+        let currentAvailabilityPanel = null;
         let selectionRequest = 0;
+        let availabilityRequest = 0;
+        let availabilityCloseTimer = null;
 
         const initializeReservationForm = (panel) => {
           const startTimeSelect = panel.querySelector("#start_time");
@@ -592,6 +641,14 @@ if ($showMapHint) {
 
         const closeSlotPanel = () => {
           selectionRequest++;
+          availabilityRequest++;
+          if (availabilityCloseTimer !== null) {
+            window.clearTimeout(availabilityCloseTimer);
+            availabilityCloseTimer = null;
+          }
+          panelsWrapper.classList.remove("has-availability");
+          panelsWrapper.querySelectorAll(".availability-panel").forEach((panel) => panel.remove());
+          currentAvailabilityPanel = null;
           if (currentSlotPanel) {
             currentSlotPanel.remove();
             currentSlotPanel = null;
@@ -607,6 +664,267 @@ if ($showMapHint) {
           updateRestoreInformationButton();
         };
 
+        // ----------------------botao de expor mais horarios--------------------
+
+        const localDateValue = () => {
+          const date = new Date();
+          const year = date.getFullYear();
+          const month = String(date.getMonth() + 1).padStart(2, "0");
+          const day = String(date.getDate()).padStart(2, "0");
+          return `${year}-${month}-${day}`;
+        };
+
+        const formatDateLabel = (dateValue) => {
+          const [year, month, day] = dateValue.split("-");
+          return `${day}/${month}/${year}`;
+        };
+
+        const timeToMinutes = (time) => {
+          const [hours, minutes] = String(time).slice(0, 5).split(":").map(Number);
+          return hours * 60 + minutes;
+        };
+
+        const formatTime = (minutes) => {
+          const hours = String(Math.floor(minutes / 60)).padStart(2, "0");
+          const remainingMinutes = String(minutes % 60).padStart(2, "0");
+          return `${hours}:${remainingMinutes}`;
+        };
+
+        const closeAvailabilityPanel = () => {
+          availabilityRequest++;
+          const panel = currentAvailabilityPanel;
+          if (panel) {
+            currentAvailabilityPanel = null;
+            panel.classList.remove("is-open");
+            panelsWrapper.classList.remove("has-availability");
+            if (availabilityCloseTimer !== null) {
+              window.clearTimeout(availabilityCloseTimer);
+            }
+            availabilityCloseTimer = window.setTimeout(() => {
+              panel.remove();
+              availabilityCloseTimer = null;
+            }, 450);
+          }
+          if (currentSlotPanel) {
+            currentSlotPanel.hidden = false;
+            const availabilityTrigger = currentSlotPanel.querySelector("[data-show-availability]");
+            if (availabilityTrigger) {
+              availabilityTrigger.focus();
+            }
+          }
+        };
+
+        const selectNextPeriod = (reservation, reservations, date, message) => {
+          const form = currentSlotPanel && currentSlotPanel.querySelector(".reservation-form");
+          if (!form) {
+            message.textContent = "Faça login para selecionar um horário para reserva.";
+            return;
+          }
+
+          const startSelect = form.querySelector('select[name="start_time"]');
+          const endSelect = form.querySelector('select[name="end_time"]');
+          const dateInput = form.querySelector('input[name="reservation_date"]');
+          if (!startSelect || !endSelect || !dateInput) {
+            message.textContent = "O formulário de reserva não está disponível.";
+            return;
+          }
+
+          if (date < localDateValue()) {
+            message.textContent = "Não é possível selecionar um horário para uma data passada.";
+            return;
+          }
+
+          const reservationEnd = timeToMinutes(reservation.endTime);
+          const periodDuration = 45;
+          const closingTime = 22 * 60;
+          const now = new Date();
+          const earliestStart = date === localDateValue()
+            ? now.getHours() * 60 + now.getMinutes()
+            : 0;
+          const nextStartOption = Array.from(startSelect.options).find((option) => {
+            if (!option.value) {
+              return false;
+            }
+
+            const start = timeToMinutes(option.value);
+            const end = start + periodDuration;
+            const overlapsReservation = reservations.some((item) => (
+              start < timeToMinutes(item.endTime) &&
+              end > timeToMinutes(item.startTime)
+            ));
+
+            return (
+              start >= reservationEnd &&
+              start >= earliestStart &&
+              end <= closingTime &&
+              !overlapsReservation
+            );
+          });
+
+          if (!nextStartOption) {
+            message.textContent = "Não há um próximo período livre de 45 minutos nessa data.";
+            return;
+          }
+
+          startSelect.value = nextStartOption.value;
+          startSelect.dispatchEvent(new Event("change", { bubbles: true }));
+          const nextEndTime = formatTime(timeToMinutes(nextStartOption.value) + periodDuration);
+          if (!Array.from(endSelect.options).some((option) => option.value === nextEndTime)) {
+            message.textContent = "Não foi possível selecionar o próximo período.";
+            return;
+          }
+
+          endSelect.value = nextEndTime;
+          dateInput.value = date;
+          closeAvailabilityPanel();
+          form.scrollIntoView({ behavior: "smooth", block: "center" });
+          startSelect.focus();
+        };
+
+        const loadAvailability = async (slot, date, panel) => {
+          const requestNumber = ++availabilityRequest;
+          const message = panel.querySelector("[data-availability-message]");
+          const list = panel.querySelector("[data-availability-list]");
+          const itemTemplate = availabilityItemTemplate.content.firstElementChild;
+          const endpoint = new URL("pcs_Availability.php", window.location.href);
+          endpoint.searchParams.set("slot_id", slot.id);
+          endpoint.searchParams.set("date", date);
+          panel.setAttribute("aria-busy", "true");
+          message.textContent = "Carregando as reservas...";
+          list.replaceChildren();
+
+          try {
+            const response = await fetch(endpoint, {
+              headers: { Accept: "application/json" }
+            });
+            const result = await response.json();
+
+            if (
+              requestNumber !== availabilityRequest ||
+              currentAvailabilityPanel !== panel
+            ) {
+              return;
+            }
+
+            if (!response.ok) {
+              throw new Error(result.error || "Não foi possível consultar as reservas.");
+            }
+            if (!Array.isArray(result.reservations)) {
+              throw new Error("A resposta de reservas está em formato inválido.");
+            }
+
+            if (result.reservations.length === 0) {
+              message.textContent = "Nenhuma reserva encontrada para essa data.";
+              return;
+            }
+
+            message.textContent = `${result.reservations.length} reserva(s) nessa data.`;
+            result.reservations.forEach((reservation) => {
+              const item = itemTemplate.cloneNode(true);
+              item.querySelector("[data-item-start]").textContent = reservation.startTime;
+              item.querySelector("[data-item-end]").textContent = reservation.endTime;
+              item.querySelector("[data-item-topic]").textContent = reservation.topic;
+              item.querySelector("[data-item-reason]").textContent =
+                reservation.reason || "Não informado";
+              const activateItem = () => {
+                list.querySelectorAll(".avail-item.is-active").forEach((activeItem) => {
+                  if (activeItem !== item) {
+                    activeItem.classList.remove("is-active");
+                  }
+                });
+                item.classList.add("is-active");
+              };
+              item.addEventListener("pointerenter", activateItem);
+              item.addEventListener("focusin", activateItem);
+              item.querySelector("[data-select-next]").addEventListener("click", () => {
+                selectNextPeriod(reservation, result.reservations, date, message);
+              });
+              list.append(item);
+            });
+          } catch (error) {
+            if (
+              requestNumber !== availabilityRequest ||
+              currentAvailabilityPanel !== panel
+            ) {
+              return;
+            }
+
+            console.error("Erro ao consultar as reservas da sala.", error);
+            message.textContent = "Não foi possível carregar as reservas. Tente novamente.";
+          } finally {
+            if (
+              requestNumber === availabilityRequest &&
+              currentAvailabilityPanel === panel
+            ) {
+              panel.removeAttribute("aria-busy");
+            }
+          }
+        };
+
+        const showAvailability = (slot) => {
+          if (currentAvailabilityPanel) {
+            currentAvailabilityPanel.focus();
+            return;
+          }
+          if (!panelsWrapper || !availabilityTemplate || !availabilityItemTemplate) {
+            console.error("Os templates ou o contêiner de disponibilidades não foram encontrados.");
+            slotFeedback.textContent = "Não foi possível abrir as disponibilidades da sala.";
+            slotFeedback.hidden = false;
+            return;
+          }
+
+          const clone = availabilityTemplate.content.cloneNode(true);
+          const panel = clone.querySelector(".availability-panel");
+          if (!panel) {
+            throw new Error("O template de disponibilidades está incompleto.");
+          }
+          const roomName = panel.querySelector("[data-avail-room]");
+          const dateInput = panel.querySelector("[data-availability-date]");
+          const dateLabel = panel.querySelector("[data-availability-date-label]");
+          const closeButton = panel.querySelector("[data-close-availability]");
+          const itemTemplate = availabilityItemTemplate.content.firstElementChild;
+          if (!roomName || !dateInput || !dateLabel || !closeButton || !itemTemplate) {
+            throw new Error("O template de disponibilidades está incompleto.");
+          }
+
+          roomName.textContent = slot.institutionalName || slot.name;
+          dateInput.value = localDateValue();
+          dateLabel.textContent = formatDateLabel(dateInput.value);
+          if (availabilityCloseTimer !== null) {
+            window.clearTimeout(availabilityCloseTimer);
+            availabilityCloseTimer = null;
+          }
+          panelsWrapper.querySelectorAll(".availability-panel").forEach((oldPanel) => oldPanel.remove());
+          panelsWrapper.append(clone);
+          currentAvailabilityPanel = panel;
+          panelsWrapper.classList.add("has-availability");
+          window.requestAnimationFrame(() => {
+            if (currentAvailabilityPanel === panel) {
+              panel.classList.add("is-open");
+            }
+          });
+
+          closeButton.addEventListener("click", closeAvailabilityPanel);
+          dateInput.addEventListener("change", () => {
+            if (!dateInput.value) {
+              availabilityRequest++;
+              panel.removeAttribute("aria-busy");
+              panel.querySelector("[data-availability-list]").replaceChildren();
+              panel.querySelector("[data-availability-message]").textContent =
+                "Selecione uma data para consultar as reservas.";
+              dateLabel.textContent = "";
+              return;
+            }
+            dateLabel.textContent = formatDateLabel(dateInput.value);
+            loadAvailability(slot, dateInput.value, currentAvailabilityPanel);
+          });
+
+          currentAvailabilityPanel.focus();
+          loadAvailability(slot, dateInput.value, currentAvailabilityPanel);
+        };
+
+        // --------------------============================----------------------
+
         const renderSlot = (slot) => {
           const panel = slotTemplate.content.firstElementChild.cloneNode(true);
           panel.querySelector("[data-slot-institutional-name]").textContent = slot.institutionalName;
@@ -620,11 +938,18 @@ if ($showMapHint) {
             button.addEventListener("click", closeSlotPanel);
           });
 
+          const availabilityButton = panel.querySelector("[data-show-availability]");
+          if (availabilityButton) {
+            availabilityButton.addEventListener("click", () => {
+              showAvailability(slot);
+            });
+          }
+
           if (currentSlotPanel) {
             currentSlotPanel.remove();
           }
           currentSlotPanel = panel;
-          mainContainer.append(panel);
+          panelsWrapper.append(panel);
           mainContainer.classList.add("has-selection");
           siteNav.hidden = true;
           restoreInformationForm.hidden = true;
@@ -641,7 +966,7 @@ if ($showMapHint) {
 
         const loadSlot = async (parameters) => {
           const requestNumber = ++selectionRequest;
-          const endpoint = new URL("api/slot.php", window.location.href);
+          const endpoint = new URL("pcs_Slot.php", window.location.href);
           Object.entries(parameters).forEach(([key, value]) => {
             endpoint.searchParams.set(key, value);
           });
