@@ -15,4 +15,16 @@ class Auth
             exit();                                         //baseado no local a pasta que possui index
         }
     }
+
+    public static function requireUserObject(string $object, string $redirect = ''): bool
+    {
+        if (isset($_SESSION[$object])) {
+            return true;
+        }
+        if (!empty($redirect)) {
+            header('Location: ' . $redirect);
+            exit;
+        }
+        return false;
+    }
 }

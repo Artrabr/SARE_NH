@@ -248,7 +248,7 @@ if ($showMapHint) {
       <template id="availability-item-template">
         <section class="avail-item">
           <div class="avail-time-row">
-            <div class="avail-icon">👤</div>
+            <div class="avail-icon"><i class="fa-solid fa-user" class="icon"></i></div>
             <div class="avail-start" data-item-start>09:00</div>
             <div class="avail-end" data-item-end>10:30</div>
           </div>
