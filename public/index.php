@@ -78,6 +78,7 @@ if ($showMapHint) {
         <?php
         else:
         ?>
+          <!---------------------ICONE DE RELÓGIO-----------------><a href="index.php" aria-label="Página inicial"><i class="fa-solid fa-clock" aria-hidden="true"></i></a> 
           <a href="user/perfil/index.php?id=<?= $_SESSION['obj_user']->getId()?>"><i class="fa-solid fa-user" class="icon"></i></a>
         <?php
         endif;

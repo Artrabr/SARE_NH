@@ -218,7 +218,7 @@ class ReservationDB
         return !empty($conflictingReservations);
     }
 
-    public function getReservationInThisRange( //apagar esse codigo
+    public function getReservationInThisRange(
         int $slotId,
         string $reservationDate,
         string $startTime,
@@ -631,5 +631,88 @@ class ReservationDB
         $reservationId = $stmt->fetchColumn();
 
         return $reservationId === false ? null : (int) $reservationId;
+    }
+
+    //TODO: function getReservationDatesByRange($startDate, $endDate, $slotId = null) : array {}
+
+    // a função deve retornar datas distintas (Y-m-d) no intervalo com ao menos uma reserva pendente ou confirmada,
+    // limitando à sala informada quando $slotId não for null.
+
+    function getReservationDatesByRange($startDate, $endDate, $slotId = null, $status = null) : array
+    {
+    
+    if($status !== null && /*in_array pra verificar em tudo*/!in_array($status, ['pending', 'confirmed','rejected','cancelled'], true)) {
+        throw new InvalidArgumentException('Invalid status. Allowed values are "pending" or "confirmed".');
+    }
+    $sql = 'SELECT
+            DISTINCT reserved_slot_date -- retorna apenas datas distintas sem dupe
+            FROM `reservation`
+            WHERE reserved_slot_date BETWEEN ? AND ?
+            '. ($status !== null ? 'AND reserved_slot_status = ?' : '') . ' 
+            '. ($slotId !== null ? 'AND reserved_slot_slot_id = ?' : '') . '
+            ORDER BY reserved_slot_date ASC';
+            //se $status for diferente de null, adiciona a condição AND reserved_slot_status = ? na query
+            //se #slotId for diferente de null, adiciona a condição AND reserved_slot_slot_id = ? na query
+            $params = [$startDate, $endDate];
+
+            // cada "?" adicionado ao SQL tem o seu valor adicionado a $params logo ao lado
+            if ($status !== null) {
+                $sql .= ' AND reserved_slot_status = ?'; //adiciona a condição AND reserved_slot_status = ? na query
+                $params[] = $status; //faz tipo um .append
+            }
+
+            if ($slotId !== null) {
+                $sql .= ' AND reserved_slot_slot_id = ?'; //add mais um paramentro no sql
+                $params[] = $slotId; //faz tipo um .append
+            }
+
+            $sql .= ' ORDER BY reserved_slot_date ASC'; //finaliza o sql
+
+            $stmt = $this->pdo->prepare($sql);
+            $stmt->execute($params);
+
+            return $stmt->fetchAll(PDO::FETCH_COLUMN);
+    }
+}
+                reserved_slot_date,
+                reserved_slot_reason,
+                reserved_slot_at,
+                reserved_slot_status
+            FROM `reservation`
+            ORDER BY
+                CASE
+                    WHEN TIMESTAMP(reserved_slot_date, reserved_slot_start_time) >= ? THEN 0
+                    ELSE 1
+                END ASC,
+                CASE
+                    WHEN TIMESTAMP(reserved_slot_date, reserved_slot_start_time) >= ?
+                    THEN TIMESTAMP(reserved_slot_date, reserved_slot_start_time)
+                END DESC,
+                CASE
+                    WHEN TIMESTAMP(reserved_slot_date, reserved_slot_start_time) < ?
+                    THEN TIMESTAMP(reserved_slot_date, reserved_slot_start_time)
+                END DESC,
+                reserved_slot_id ASC';
+        $stmt = $this->pdo->prepare($sql);
+        $now = date('Y-m-d H:i:s');
+        $stmt->execute([$now, $now, $now]);
+
+        $reservations = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $reservations[] = new Reservation(
+                (int) $row['reserved_slot_id'],
+                (int) $row['reserved_slot_user_id'],
+                (int) $row['reserved_slot_slot_id'],
+                $row['reserved_slot_topic'],
+                $row['reserved_slot_start_time'],
+                $row['reserved_slot_end_time'],
+                $row['reserved_slot_date'],
+                $row['reserved_slot_reason'],
+                $row['reserved_slot_at'],
+                $row['reserved_slot_status']
+            );
+        }
+
+        return $reservations ?? null;
     }
 }
