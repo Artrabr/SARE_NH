@@ -5,11 +5,49 @@ require_once __DIR__ . "/ReservationSearchResult.php";
 
 class ReservationDB
 {
+    public const RECESS_INTERVALS = [
+        [9 * 60 + 45, 10 * 60],
+        [15 * 60 + 30, 15 * 60 + 45],
+    ];
+
     private PDO $pdo;
 
     public function __construct(PDO $pdo)
     {
         $this->pdo = $pdo;
+    }
+
+    public static function getReservationPeriods(): array
+    {
+        $periods = [];
+        $start = 7 * 60 + 30;
+        $limit = 22 * 60;
+        $duration = 45;
+
+        while ($start + $duration <= $limit) {
+            $end = $start + $duration;
+            $recessEnd = null;
+
+            foreach (self::RECESS_INTERVALS as [$recessStart, $recessEndTime]) {
+                if ($start < $recessEndTime && $end > $recessStart) {
+                    $recessEnd = $recessEndTime;
+                    break;
+                }
+            }
+
+            if ($recessEnd !== null) {
+                $start = $recessEnd;
+                continue;
+            }
+
+            $periods[] = [
+                'start_time' => self::formatMinutes($start),
+                'end_time' => self::formatMinutes($end),
+            ];
+            $start = $end;
+        }
+
+        return $periods;
     }
 
     /* Retorna os intervalos de 45 minutos livres para uma sala na data informada*/
@@ -37,16 +75,9 @@ class ReservationDB
 
         $results = [];
         $reservations = $stmt->fetchAll(PDO::FETCH_ASSOC);
-        $startMinutes = 7 * 60 + 30;
-        $endLimitMinutes = 22 * 60;
-        $durationMinutes = 45;
-
-        for (
-            $start = $startMinutes;
-            $start + $durationMinutes <= $endLimitMinutes;
-            $start += $durationMinutes
-        ) {
-            $end = $start + $durationMinutes;
+        foreach (self::getReservationPeriods() as $period) {
+            $start = self::timeToMinutes($period['start_time']);
+            $end = self::timeToMinutes($period['end_time']);
             $isAvailable = true;
 
             foreach ($reservations as $reservation) {
@@ -68,14 +99,23 @@ class ReservationDB
             }
 
             if ($isAvailable) {
-                $results[] = [
-                    'start_time' => sprintf('%02d:%02d', intdiv($start, 60), $start % 60),
-                    'end_time' => sprintf('%02d:%02d', intdiv($end, 60), $end % 60),
-                ];
+                $results[] = $period;
             }
         }
 
         return $results;
+    }
+
+    private static function timeToMinutes(string $time): int
+    {
+        [$hours, $minutes] = array_map('intval', explode(':', $time));
+
+        return $hours * 60 + $minutes;
+    }
+
+    private static function formatMinutes(int $minutes): string
+    {
+        return sprintf('%02d:%02d', intdiv($minutes, 60), $minutes % 60);
     }
 
     /*
@@ -209,6 +249,10 @@ class ReservationDB
         string $endTime
     ): bool
     {
+        if (!$this->isAllowedStartTime($startTime) || $this->overlapsRecess($startTime, $endTime)) {
+            return true;
+        }
+
         $conflictingReservations = $this->getReservationInThisRange(
             $slotId,
             $reservationDate,
@@ -216,6 +260,31 @@ class ReservationDB
             $endTime
         );
         return !empty($conflictingReservations);
+    }
+
+    private function isAllowedStartTime(string $startTime): bool
+    {
+        foreach (self::getReservationPeriods() as $period) {
+            if ($period['start_time'] === $startTime) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function overlapsRecess(string $startTime, string $endTime): bool
+    {
+        $start = self::timeToMinutes($startTime);
+        $end = self::timeToMinutes($endTime);
+
+        foreach (self::RECESS_INTERVALS as [$recessStart, $recessEnd]) {
+            if ($start < $recessEnd && $end > $recessStart) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function getReservationInThisRange(

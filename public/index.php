@@ -3,6 +3,7 @@
 require_once __DIR__ . '/../bootstrap.php';
 require_once CLASS_PATH . 'User/User.php';
 require_once CLASS_PATH . 'Teacher/Teacher.php';
+require_once CLASS_PATH . 'Reservation/ReservationDB.php';
 //================================================//
 
 //----------------Declaracao de topo-----------------//
@@ -177,21 +178,10 @@ if ($showMapHint) {
             <option value="">Selecione</option>
             <?php
 
-            $start = strtotime('07:30');
-            $limit = strtotime('22:00');
-            $duration = 45 * 60;
-
-            while ($start + $duration <= $limit) {
-              $end = $start + $duration;
-              $startTime = date('H:i', $start);
-              $endTime = date('H:i', $end);
-
+            foreach (ReservationDB::getReservationPeriods() as $period):
             ?>
-              <option value="<?= $startTime ?>"><?= $startTime ?></option>
-            <?php
-              $start = $end;
-            }
-            ?>
+              <option value="<?= htmlspecialchars($period['start_time'], ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($period['start_time'], ENT_QUOTES, 'UTF-8') ?></option>
+            <?php endforeach; ?>
           </select>
         </div>
         <div class="form-group">
@@ -598,6 +588,7 @@ if ($showMapHint) {
         let selectionRequest = 0;
         let availabilityRequest = 0;
         let availabilityCloseTimer = null;
+        const recessIntervals = <?= json_encode(ReservationDB::RECESS_INTERVALS) ?>;
 
         const initializeReservationForm = (panel) => {
           const startTimeSelect = panel.querySelector("#start_time");
@@ -627,6 +618,13 @@ if ($showMapHint) {
               endMinutes <= limitMinutes;
               endMinutes += endTimeStepMinutes
             ) {
+              const overlapsRecess = recessIntervals.some(([recessStart, recessEnd]) => (
+                startMinutes < recessEnd && endMinutes > recessStart
+              ));
+              if (overlapsRecess) {
+                continue;
+              }
+
               const hours = String(Math.floor(endMinutes / 60)).padStart(2, "0");
               const minutes = String(endMinutes % 60).padStart(2, "0");
               const time = `${hours}:${minutes}`;
