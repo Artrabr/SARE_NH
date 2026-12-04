@@ -128,7 +128,7 @@ if ($showMapHint) {
                   <tr>
                     <th>USUÁRIO</th>
                     <th>INÍCIO</th>
-                    <th>TÉRMINO</th>
+                    <th>FIM</th>
                     <th>MOTIVO</th>
                     <th>DATA</th>
                   </tr>

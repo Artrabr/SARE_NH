@@ -1,7 +1,7 @@
 <?php
 
 // API GET restrita a coordenadores: retorna reservas do dia, de todas as salas ou da sala escolhida.
-// Cada item inclui horário, sala, tópico e status para a lista lateral do calendário.
+// Cada item inclui horário, sala, tópico, justificativa e status para a lista lateral do calendário.
 require_once __DIR__ . '/../../bootstrap.php';
 require_once CLASS_PATH . 'Reservation/ReservationDB.php';
 require_once SLOT_PATH . 'SlotDB.php';
@@ -78,6 +78,7 @@ foreach ($reservations as $reservation) {
         'startTime' => substr($reservation->getStartTime(), 0, 5),
         'endTime' => substr($reservation->getEndTime(), 0, 5),
         'topic' => $reservation->getTopic(),
+        'reason' => $reservation->getReason(),
         'status' => $reservation->getStatus(),
     ];
 }

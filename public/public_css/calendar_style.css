@@ -26,17 +26,59 @@
 
 .calendar-exposure-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 420px);
   gap: 20px;
   align-items: start;
 }
 
-.calendar,
-.reservations-panel {
+.calendar {
   min-width: 0;
   border: 3px solid var(--ink);
   background: var(--panel);
   box-shadow: var(--hard-shadow);
+}
+
+.calendar-exposure-layout .availability-panel {
+  min-width: 0;
+  width: auto;
+  max-width: none;
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  padding: 22px;
+  border: 3px solid var(--color-pine);
+  background: var(--panel);
+  box-shadow: var(--hard-shadow);
+  opacity: 1;
+  transform: none;
+}
+
+.calendar-exposure-layout .availability-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.calendar-exposure-layout .avail-time-row {
+  width: 100%;
+  padding: 0;
+  appearance: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+.calendar-exposure-layout .avail-icon svg {
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+}
+
+.calendar-exposure-layout .avail-time-row:focus-visible {
+  position: relative;
+  z-index: 1;
+  outline: 3px solid var(--color-sand);
+  outline-offset: 2px;
 }
 
 .calendar-toolbar {
@@ -200,69 +242,6 @@
   display: none;
 }
 
-.reservations-panel {
-  padding: 18px 20px;
-}
-
-.reservations-panel h2 {
-  margin: 0 0 10px;
-  font-size: 1.1rem;
-  font-weight: 900;
-  text-transform: uppercase;
-}
-
-.reservation-message {
-  min-height: 1.4em;
-  color: var(--muted);
-  font-size: 0.85rem;
-}
-
-.reservation-list {
-  display: grid;
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.reservation-item {
-  display: grid;
-  grid-template-columns: 90px minmax(0, 1fr);
-  gap: 12px;
-  padding: 12px;
-  border: 3px solid var(--ink);
-  background: var(--color-sage);
-  box-shadow: 3px 3px 0 var(--ink);
-}
-
-.reservation-time {
-  font-weight: 900;
-  font-variant-numeric: tabular-nums;
-}
-
-.reservation-topic {
-  margin: 0;
-  overflow-wrap: anywhere;
-  font-size: 0.95rem;
-  font-weight: 900;
-  text-transform: uppercase;
-}
-
-.reservation-room {
-  margin: 5px 0 0;
-  font-size: 0.8rem;
-}
-
-.reservation-state {
-  display: inline-block;
-  margin-top: 7px;
-  padding: 3px 6px;
-  border: 2px solid var(--ink);
-  font-size: 0.7rem;
-  font-weight: 900;
-  text-transform: uppercase;
-}
-
 @media (max-width: 760px) {
   .calendar-exposure-main {
     width: calc(100% - 24px);
@@ -272,6 +251,10 @@
   .calendar-exposure-layout {
     grid-template-columns: 1fr;
     gap: 16px;
+  }
+
+  .calendar-exposure-layout .availability-panel {
+    max-height: none;
   }
 }
 

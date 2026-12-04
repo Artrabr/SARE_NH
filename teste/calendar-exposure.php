@@ -1,9 +1,6 @@
 <?php
 require_once __DIR__ . '/../bootstrap.php';
 require_once CLASS_PATH . 'Auth/Auth.php';
-
-Auth::requireCategory('coordenador', PUBLIC_URL . '/');
-
 require_once SLOT_PATH . 'SlotDB.php';
 require_once DATA_PATH . 'Connection.php';
 
@@ -29,13 +26,18 @@ $slots = (new SlotDB(Connection::Connect()))->getAllSlots();
         <div class="calendar-exposure-layout">
             <?php require __DIR__ . '/../public/template/calendar.php'; ?>
 
-            <section class="reservations-panel" aria-labelledby="reservations-title">
-                <h2 id="reservations-title">Reservas do dia</h2>
-                <p data-reservations-date></p>
-                <p class="reservation-message" data-reservations-message role="status" aria-live="polite">
+            <section class="availability-panel is-open" aria-labelledby="reservations-title">
+                <header class="availability-header">
+                    <div>
+                        <h2 id="reservations-title">Reservas de <span data-reservations-room></span></h2>
+                        <p><strong>Data selecionada:</strong> <span data-reservations-date></span></p>
+                    </div>
+                </header>
+
+                <p class="availability-message" data-reservations-message role="status" aria-live="polite">
                     Carregando reservas...
                 </p>
-                <ol class="reservation-list" data-reservation-list></ol>
+                <ol class="availability-list" data-reservation-list></ol>
             </section>
         </div>
     </main>
@@ -46,6 +48,7 @@ $slots = (new SlotDB(Connection::Connect()))->getAllSlots();
             const list = document.querySelector("[data-reservation-list]");
             const message = document.querySelector("[data-reservations-message]");
             const dateLabel = document.querySelector("[data-reservations-date]");
+            const roomLabel = document.querySelector("[data-reservations-room]");
             const slotSelect = calendar.querySelector("[data-calendar-slot]");
             const periodRanges = {
                 todos: null,
@@ -62,9 +65,7 @@ $slots = (new SlotDB(Connection::Connect()))->getAllSlots();
 
             const formatDate = (value) => {
                 const [year, month, day] = value.split("-").map(Number);
-                return new Intl.DateTimeFormat("pt-BR", {
-                    dateStyle: "long",
-                }).format(new Date(year, month - 1, day));
+                return new Intl.DateTimeFormat("pt-BR").format(new Date(year, month - 1, day));
             };
 
             const renderReservations = (reservations, range) => {
@@ -87,27 +88,74 @@ $slots = (new SlotDB(Connection::Connect()))->getAllSlots();
                 const fragment = document.createDocumentFragment();
                 filteredReservations.forEach((reservation) => {
                     const item = document.createElement("li");
-                    item.className = "reservation-item";
+                    item.className = "avail-item";
 
-                    const time = document.createElement("div");
-                    time.className = "reservation-time";
-                    time.textContent = `${reservation.startTime}–${reservation.endTime}`;
+                    const timeRow = document.createElement("button");
+                    timeRow.type = "button";
+                    timeRow.className = "avail-time-row";
+                    timeRow.setAttribute("aria-expanded", "false");
+
+                    const icon = document.createElement("span");
+                    icon.className = "avail-icon";
+                    icon.setAttribute("aria-hidden", "true");
+                    icon.innerHTML = '<svg viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="7" r="4"></circle><path d="M4 21v-2a8 8 0 0 1 16 0v2z"></path></svg>';
+
+                    const startTime = document.createElement("span");
+                    startTime.className = "avail-start";
+                    startTime.textContent = reservation.startTime;
+
+                    const endTime = document.createElement("span");
+                    endTime.className = "avail-end";
+                    endTime.textContent = reservation.endTime;
+
+                    timeRow.append(icon, startTime, endTime);
 
                     const details = document.createElement("div");
-                    const topic = document.createElement("h3");
-                    topic.className = "reservation-topic";
-                    topic.textContent = reservation.topic;
+                    details.className = "avail-details";
+
+                    const texts = document.createElement("div");
+                    texts.className = "avail-texts";
+
+                    const topic = document.createElement("p");
+                    const topicLabel = document.createElement("strong");
+                    topicLabel.textContent = "Matéria: ";
+                    topic.append(topicLabel, document.createTextNode(reservation.topic));
 
                     const room = document.createElement("p");
-                    room.className = "reservation-room";
-                    room.textContent = reservation.roomName;
+                    const roomLabel = document.createElement("strong");
+                    roomLabel.textContent = "Sala: ";
+                    room.append(roomLabel, document.createTextNode(reservation.roomName));
 
-                    const status = document.createElement("span");
-                    status.className = "reservation-state";
-                    status.textContent = reservation.status === "confirmed" ? "Confirmada" : "Pendente";
+                    const reason = document.createElement("p");
+                    const reasonLabel = document.createElement("strong");
+                    reasonLabel.textContent = "Justificativa: ";
+                    reason.append(reasonLabel, document.createTextNode(reservation.reason || "Não informado"));
 
-                    details.append(topic, room, status);
-                    item.append(time, details);
+                    const status = document.createElement("p");
+                    const statusLabel = document.createElement("strong");
+                    statusLabel.textContent = "Situação: ";
+                    status.append(statusLabel, document.createTextNode(
+                        reservation.status === "confirmed" ? "Confirmada" : "Pendente"
+                    ));
+
+                    texts.append(topic, reason, room, status);
+                    details.append(texts);
+                    item.append(timeRow, details);
+
+                    const activateItem = () => {
+                        list.querySelectorAll(".avail-item.is-active").forEach((activeItem) => {
+                            if (activeItem !== item) {
+                                activeItem.classList.remove("is-active");
+                                activeItem.querySelector(".avail-time-row").setAttribute("aria-expanded", "false");
+                            }
+                        });
+                        item.classList.add("is-active");
+                        timeRow.setAttribute("aria-expanded", "true");
+                    };
+
+                    item.addEventListener("pointerenter", activateItem);
+                    timeRow.addEventListener("focus", activateItem);
+                    timeRow.addEventListener("click", activateItem);
                     fragment.append(item);
                 });
 
@@ -122,6 +170,9 @@ $slots = (new SlotDB(Connection::Connect()))->getAllSlots();
                 const { date, slotId, period } = event.detail;
 
                 dateLabel.textContent = formatDate(date);
+                roomLabel.textContent = slotSelect.value === "all"
+                    ? "todas as salas"
+                    : slotSelect.options[slotSelect.selectedIndex].textContent.trim();
                 list.replaceChildren();
 
                 message.textContent = "Carregando reservas...";
