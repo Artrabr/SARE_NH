@@ -350,7 +350,30 @@ body {
   transition: transform 0.15s ease, background 0.2s ease;
 }
 
+.quick-actions button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 110px;
+  padding: 20px;
+  border: 2px solid var(--border);
+  box-shadow: var(--shadow);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-weight: 700;
+  text-align: center;
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.2s ease;
+}
+
 .quick-actions a:hover {
+  background: var(--primary);
+  color: var(--white);
+  transform: translateY(-2px);
+}
+
+.quick-actions button:hover {
   background: var(--primary);
   color: var(--white);
   transform: translateY(-2px);
@@ -379,4 +402,5 @@ body {
   .topbar {
     padding: 0 18px;
   }
+
 }

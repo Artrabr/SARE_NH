@@ -31,6 +31,51 @@
   align-items: start;
 }
 
+.calendar-dialog {
+  --color-pine: #2a3a2b;
+  --color-forest: #4c6a4d;
+  --color-sage: #88a06d;
+  --color-sand: #cbb98a;
+  --color-cream: #f4f0e2;
+  --bg: var(--color-cream);
+  --panel: var(--color-cream);
+  --border: var(--color-pine);
+  --text: var(--color-pine);
+  --muted: var(--color-forest);
+  --accent: var(--color-forest);
+  --accent-hover: var(--color-pine);
+  --ink: var(--color-pine);
+  --surface: var(--color-cream);
+  --on-accent: var(--color-cream);
+  --hard-shadow: 5px 5px 0 var(--ink);
+  --overlay: rgb(42 58 43 / 75%);
+  width: min(1120px, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100vh - 32px);
+  padding: 0;
+  overflow: auto;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  box-shadow: none;
+}
+
+.calendar-dialog::backdrop {
+  background: var(--overlay, rgb(42 58 43 / 75%));
+}
+
+.calendar-dialog-heading {
+  margin: 0 0 16px;
+}
+
+.calendar-dialog-heading h2 {
+  margin: 0;
+  color: var(--color-cream, #fff);
+  font-size: 1.4rem;
+  text-align: center;
+  text-shadow: 0 2px 4px var(--color-pine, #2a3a2b);
+}
+
 .calendar {
   min-width: 0;
   border: 3px solid var(--ink);
@@ -50,6 +95,179 @@
   box-shadow: var(--hard-shadow);
   opacity: 1;
   transform: none;
+  transition:
+    opacity 0.35s ease,
+    transform 0.45s cubic-bezier(0.25, 1, 0.5, 1),
+    visibility 0s;
+}
+
+.calendar-dialog .calendar-exposure-layout {
+  display: flex;
+  justify-content: center;
+  gap: 20px;
+}
+
+.calendar-dialog .calendar {
+  flex: 0 0 min(640px, calc(100vw - 64px));
+  width: min(640px, calc(100vw - 64px));
+}
+
+.calendar-dialog .availability-panel {
+  flex: 0 0 420px;
+  width: 420px;
+  max-width: 420px;
+  transition:
+    flex-basis 0.45s cubic-bezier(0.25, 1, 0.5, 1),
+    max-width 0.45s cubic-bezier(0.25, 1, 0.5, 1),
+    opacity 0.35s ease,
+    transform 0.45s cubic-bezier(0.25, 1, 0.5, 1),
+    padding 0.45s ease,
+    border-width 0.45s ease,
+    visibility 0s;
+}
+
+.calendar-dialog .availability-panel.is-collapsed {
+  flex-basis: 0;
+  max-width: 0;
+  visibility: hidden;
+  overflow: hidden;
+  padding: 0;
+  border-width: 0;
+  opacity: 0;
+  transform: translateX(30px);
+  pointer-events: none;
+  transition:
+    flex-basis 0.45s cubic-bezier(0.25, 1, 0.5, 1),
+    max-width 0.45s cubic-bezier(0.25, 1, 0.5, 1),
+    opacity 0.35s ease,
+    transform 0.45s cubic-bezier(0.25, 1, 0.5, 1),
+    padding 0.45s ease,
+    border-width 0.45s ease,
+    visibility 0s linear 0.45s;
+}
+
+.calendar-dialog .close-button {
+  display: grid;
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  padding: 0;
+  border: 3px solid var(--ink);
+  border-radius: 0;
+  background: var(--accent);
+  box-shadow: 3px 3px 0 var(--ink);
+  color: var(--on-accent);
+  cursor: pointer;
+  font-size: 1.4rem;
+  font-weight: 900;
+  line-height: 1;
+  text-decoration: none;
+}
+
+.calendar-dialog .close-button:hover,
+.calendar-dialog .close-button:focus-visible {
+  background: var(--accent-hover);
+  color: var(--on-accent);
+  transform: translate(3px, 3px);
+  box-shadow: none;
+}
+
+.calendar-dialog .availability-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin: -22px -22px 18px;
+  padding: 12px 14px;
+  border-bottom: 3px solid var(--color-pine);
+  background: var(--color-forest);
+  color: var(--color-cream);
+}
+
+.calendar-dialog .availability-header h2 {
+  margin: 0 0 8px;
+  font-size: 1.2rem;
+}
+
+.calendar-dialog .availability-header p {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.calendar-dialog .availability-message {
+  min-height: 1.4em;
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.calendar-dialog .availability-list {
+  display: grid;
+  gap: 12px;
+}
+
+.calendar-dialog .avail-item {
+  position: relative;
+}
+
+.calendar-dialog .avail-time-row {
+  display: grid;
+  grid-template-columns: 62px 1fr 1fr;
+  align-items: center;
+  gap: 0;
+  border: 3px solid var(--color-pine);
+  background: var(--color-cream);
+  font-weight: 800;
+}
+
+.calendar-dialog .avail-icon {
+  display: grid;
+  min-height: 60px;
+  place-items: center;
+  border-right: 3px solid var(--color-pine);
+  background: var(--color-forest);
+  color: var(--color-cream);
+  font-size: 1.65rem;
+}
+
+.calendar-dialog .avail-start,
+.calendar-dialog .avail-end {
+  display: grid;
+  min-height: 60px;
+  padding: 8px;
+  place-items: center;
+  color: var(--color-pine);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.2rem;
+}
+
+.calendar-dialog .avail-end {
+  border-left: 3px solid var(--color-pine);
+}
+
+.calendar-dialog .avail-details {
+  max-height: 0;
+  overflow: hidden;
+  opacity: 0;
+  padding: 0 15px;
+  background: var(--color-forest);
+  color: var(--color-cream);
+  transition: max-height 0.3s ease, opacity 0.25s ease, padding 0.3s ease;
+}
+
+.calendar-dialog .avail-item.is-active .avail-details {
+  max-height: 220px;
+  padding: 15px;
+  border: 3px solid var(--color-pine);
+  border-top: 0;
+  opacity: 1;
+}
+
+.calendar-dialog .avail-texts p {
+  margin: 0 0 7px;
+  overflow-wrap: anywhere;
+  font-size: 0.85rem;
 }
 
 .calendar-exposure-layout .availability-list {
@@ -253,8 +471,57 @@
     gap: 16px;
   }
 
+  .calendar-dialog {
+    width: calc(100vw - 24px);
+    max-height: calc(100vh - 24px);
+  }
+
+  .calendar-dialog .calendar-exposure-layout {
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .calendar-dialog .calendar {
+    flex-basis: min(640px, calc(100vw - 24px));
+    width: min(640px, calc(100vw - 24px));
+  }
+
   .calendar-exposure-layout .availability-panel {
     max-height: none;
+  }
+
+  .calendar-dialog .availability-panel {
+    flex: 0 0 auto;
+    width: min(420px, calc(100vw - 24px));
+  }
+
+  .calendar-dialog .availability-panel.is-collapsed {
+    flex-basis: 0;
+    max-height: 0;
+    overflow: hidden;
+    max-width: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    border-width: 0;
+    transition:
+      max-height 0.45s cubic-bezier(0.25, 1, 0.5, 1),
+      opacity 0.35s ease,
+      transform 0.45s cubic-bezier(0.25, 1, 0.5, 1),
+      padding 0.45s ease,
+      border-width 0.45s ease,
+      visibility 0s linear 0.45s;
+  }
+
+  .calendar-dialog .availability-panel:not(.is-collapsed) {
+    max-width: min(420px, calc(100vw - 24px));
+    max-height: calc(100vh - 48px);
+    transition:
+      max-height 0.45s cubic-bezier(0.25, 1, 0.5, 1),
+      opacity 0.35s ease,
+      transform 0.45s cubic-bezier(0.25, 1, 0.5, 1),
+      padding 0.45s ease,
+      border-width 0.45s ease,
+      visibility 0s;
   }
 }
 

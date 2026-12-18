@@ -20,7 +20,6 @@
                     id="calendar-date"
                     name="calendar_date"
                     data-calendar-date
-                    value="<?= htmlspecialchars(date('Y-m-d'), ENT_QUOTES, 'UTF-8') ?>"
                 >
             </div>
 
@@ -119,14 +118,14 @@
         const daysGrid = calendar.querySelector("[data-calendar-grid]");
         const todayValue = formatDateValue(new Date());
 
-        if (!dateInput.value) {
-            dateInput.value = todayValue;
-        }
-
         let selectedDate = dateInput.value;
-        let visibleMonth = parseDateValue(selectedDate);
+        let visibleMonth = parseDateValue(selectedDate || todayValue);
 
         const emitSelectionChange = () => {
+            if (!selectedDate) {
+                return;
+            }
+
             calendar.dataset.selectedDate = selectedDate;
             calendar.dispatchEvent(new CustomEvent("calendar:selection-change", {
                 bubbles: true,
@@ -206,6 +205,11 @@
 
         dateInput.addEventListener("change", () => {
             if (!dateInput.value) {
+                selectedDate = "";
+                calendar.dataset.selectedDate = "";
+                visibleMonth = parseDateValue(todayValue);
+                renderMonth();
+                calendar.dispatchEvent(new CustomEvent("calendar:selection-clear", { bubbles: true }));
                 return;
             }
 

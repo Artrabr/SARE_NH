@@ -8,6 +8,13 @@ require_once CLASS_PATH . 'Reservation/ReservationDB.php';
 
 //----------------Declaracao de topo-----------------//
 $isUserLoggedIn = isset($_SESSION['obj_user']);
+$showPublicCalendar = $isUserLoggedIn && !$_SESSION['obj_user']->isAdmin();
+$calendarSlots = [];
+if ($showPublicCalendar) {
+  require_once SLOT_PATH . 'SlotDB.php';
+  require_once DATA_PATH . 'Connection.php';
+  $calendarSlots = (new SlotDB(Connection::Connect()))->getAllSlots();
+}
 $initialSlotId = filter_input(INPUT_GET, 'slot_id', FILTER_VALIDATE_INT);
 $initialSlotId = $initialSlotId !== false && $initialSlotId !== null && $initialSlotId > 0
   ? (string) $initialSlotId
@@ -49,6 +56,10 @@ if ($showMapHint) {
     <link rel="icon" type="image/x-icon" href="midia/img/icone-reservas-ifsul-nh.svg"><!--LOGO DO SITE-->
     <title>SARENH</title>
     <link href="public_css/index_style.css" rel="stylesheet">
+    <?php if ($showPublicCalendar): ?>
+      <link rel="stylesheet" href="public_css/calendar_style.css">
+      <script src="template/calendar-modal.js" defer></script>
+    <?php endif; ?>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css" />
     <script src="https://cdn.jsdelivr.net/npm/svg-pan-zoom@3.6.1/dist/svg-pan-zoom.min.js"></script>
   </head>
@@ -79,7 +90,7 @@ if ($showMapHint) {
         <?php
         else:
         ?>
-          <!---------------------ICONE DE RELÓGIO-----------------><a href="index.php" aria-label="Página inicial"><i class="fa-solid fa-clock" aria-hidden="true"></i></a> 
+          <!---------------------ICONE DE RELÓGIO-----------------><a href="index.php" aria-label="Página inicial" data-open-calendar><i class="fa-solid fa-clock" aria-hidden="true"></i></a>
           <a href="user/perfil/index.php?id=<?= $_SESSION['obj_user']->getId()?>"><i class="fa-solid fa-user" class="icon"></i></a>
         <?php
         endif;
@@ -257,6 +268,35 @@ if ($showMapHint) {
 
       <div id="slot-feedback" class="slot-feedback" role="status" aria-live="polite" hidden></div>
     </main>
+
+    <?php if ($showPublicCalendar): ?>
+      <dialog
+        class="calendar-dialog"
+        data-calendar-dialog
+        data-reservations-endpoint="pcs_PublicCalendarReservations.php"
+        aria-labelledby="calendar-dialog-title"
+      >
+        <div class="calendar-dialog-heading">
+          <h2 id="calendar-dialog-title">Calendário de reservas</h2>
+        </div>
+        <div class="calendar-exposure-layout">
+          <?php require __DIR__ . '/template/calendar.php'; ?>
+
+          <section class="availability-panel is-open is-collapsed" aria-labelledby="calendar-reservations-title" aria-hidden="true">
+            <header class="availability-header">
+              <div>
+                <h2 id="calendar-reservations-title">Reservas de <span data-reservations-room></span></h2>
+                <p><strong>Data selecionada:</strong> <span data-reservations-date></span></p>
+              </div>
+            </header>
+            <p class="availability-message" data-reservations-message role="status" aria-live="polite">
+              Selecione uma data para consultar as reservas.
+            </p>
+            <ol class="availability-list" data-reservation-list></ol>
+          </section>
+        </div>
+      </dialog>
+    <?php endif; ?>
     
 <svg
    width="100%"
