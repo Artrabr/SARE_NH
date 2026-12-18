@@ -16,6 +16,8 @@ $slots = (new SlotDB(Connection::Connect()))->getAllSlots();
     <link rel="icon" type="image/x-icon" href="../../midia/img/icone-reservas-ifsul-nh.svg"><!--LOGO DO SITE-->
     <title>Registro de salas</title>
     <link rel="stylesheet" href="../index.css">
+    <link rel="stylesheet" href="../../public_css/calendar_style.css">
+    <script src="../../template/calendar-modal.js" defer></script>
 </head>
 <body>
     <header class="topbar">
@@ -34,6 +36,7 @@ $slots = (new SlotDB(Connection::Connect()))->getAllSlots();
                     <li><a href="../timelists/index.php">Reservas</a></li>
                     <li><a href="index.php" class="active">Salas</a></li>
                     <li><a href="../clientList/index.php">Usuários</a></li>
+                    <li><button type="button" data-open-calendar>Calendário</button></li>
                 </ul>
             </nav>
 
@@ -107,6 +110,10 @@ $slots = (new SlotDB(Connection::Connect()))->getAllSlots();
             </section>
         </main>
     </div>
+    <?php
+        $calendarReservationsEndpoint = '../../pcs_PublicCalendarReservations.php';
+        require __DIR__ . '/../../template/calendar-dialog.php';
+    ?>
     <script>
     document.querySelectorAll('.classroom-input').forEach((input) => {
         input.addEventListener('change', () => input.form.requestSubmit());

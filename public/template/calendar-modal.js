@@ -182,17 +182,19 @@
         }
     };
 
-    document.querySelector("[data-open-calendar]").addEventListener("click", (event) => {
-        event.preventDefault();
-        calendar.hidden = false;
-        dialog.showModal();
-        if (calendar.dataset.selectedDate) {
-            loadReservations({
-                date: calendar.dataset.selectedDate,
-                slotId: slotSelect.value,
-                period: periodSelect.value,
-            });
-        }
+    document.querySelectorAll("[data-open-calendar]").forEach((button) => {
+        button.addEventListener("click", (event) => {
+            event.preventDefault();
+            calendar.hidden = false;
+            dialog.showModal();
+            if (calendar.dataset.selectedDate) {
+                loadReservations({
+                    date: calendar.dataset.selectedDate,
+                    slotId: slotSelect.value,
+                    period: periodSelect.value,
+                });
+            }
+        });
     });
 
     calendar.addEventListener("calendar:selection-change", (event) => {

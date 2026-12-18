@@ -20,8 +20,9 @@
     $userDB = new UserDB($pdo);
 
     $slotDB = new SlotDB($pdo);
+    $slots = $slotDB->getAllSlots();
     $slotsById = [];
-    foreach ($slotDB->getAllSlots() as $slot) {
+    foreach ($slots as $slot) {
         $slotsById[$slot->getId()] = $slot->getName();
     }
 
@@ -34,6 +35,8 @@
     <link rel="icon" type="image/x-icon" href="../../midia/img/icone-reservas-ifsul-nh.svg"><!--LOGO DO SITE-->
     <title>Pedidos de reserva</title>
     <link rel="stylesheet" href="../index.css">
+    <link rel="stylesheet" href="../../public_css/calendar_style.css">
+    <script src="../../template/calendar-modal.js" defer></script>
 </head>
 <body>
     <header class="topbar">
@@ -52,6 +55,7 @@
                     <li><a href="index.php" class="active">Reservas</a></li>
                     <li><a href="../SlotsList/index.php">Salas</a></li>
                     <li><a href="../clientList/index.php">Usuários</a></li>
+                    <li><button type="button" data-open-calendar>Calendário</button></li>
                 </ul>
             </nav>
 
@@ -138,6 +142,10 @@
             </section>
         </main>
     </div>
+    <?php
+        $calendarReservationsEndpoint = '../../pcs_PublicCalendarReservations.php';
+        require __DIR__ . '/../../template/calendar-dialog.php';
+    ?>
     <script>
         document.querySelectorAll('.reservation-status').forEach((select) => {
             select.addEventListener('change', () => select.form.requestSubmit());

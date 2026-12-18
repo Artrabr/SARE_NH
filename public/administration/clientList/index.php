@@ -3,10 +3,13 @@ require_once __DIR__ . '/../../../bootstrap.php';
 require_once CLASS_PATH . 'Auth/Auth.php';
 require_once DATA_PATH . 'Connection.php';
 require_once CLASS_PATH . 'User/UserDB.php';
+require_once SLOT_PATH . 'SlotDB.php';
 
 Auth::requireCategory('coordenador');
 
-$users = (new UserDB(Connection::Connect()))->getAllUsers();
+$pdo = Connection::Connect();
+$users = (new UserDB($pdo))->getAllUsers();
+$slots = (new SlotDB($pdo))->getAllSlots();
 ?>
 <!DOCTYPE html>
 <html lang="pt-BR">
@@ -16,6 +19,8 @@ $users = (new UserDB(Connection::Connect()))->getAllUsers();
     <link rel="icon" type="image/x-icon" href="../../midia/img/icone-reservas-ifsul-nh.svg"><!--LOGO DO SITE-->
     <title>Lista de registrados</title>
     <link rel="stylesheet" href="../index.css">
+    <link rel="stylesheet" href="../../public_css/calendar_style.css">
+    <script src="../../template/calendar-modal.js" defer></script>
 </head>
 <body>
     <header class="topbar">
@@ -34,6 +39,7 @@ $users = (new UserDB(Connection::Connect()))->getAllUsers();
                     <li><a href="../timelists/index.php">Reservas</a></li>
                     <li><a href="../SlotsList/index.php">Salas</a></li>
                     <li><a href="index.php" class="active">Usuários</a></li>
+                    <li><button type="button" data-open-calendar>Calendário</button></li>
                 </ul>
             </nav>
 
@@ -70,5 +76,9 @@ $users = (new UserDB(Connection::Connect()))->getAllUsers();
             </section>
         </main>
     </div>
+    <?php
+        $calendarReservationsEndpoint = '../../pcs_PublicCalendarReservations.php';
+        require __DIR__ . '/../../template/calendar-dialog.php';
+    ?>
 </body>
 </html>
