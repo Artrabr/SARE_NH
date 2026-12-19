@@ -8,6 +8,9 @@ require_once CLASS_PATH . 'Reservation/ReservationDB.php';
 
 //----------------Declaracao de topo-----------------//
 $isUserLoggedIn = isset($_SESSION['obj_user']);
+$isCoordinator = $isUserLoggedIn
+  && method_exists($_SESSION['obj_user'], 'getCategory')
+  && $_SESSION['obj_user']->getCategory() === 'coordenador';
 $showPublicCalendar = $isUserLoggedIn && !$_SESSION['obj_user']->isAdmin();
 $slots = [];
 if ($showPublicCalendar) {
@@ -66,11 +69,28 @@ if ($showMapHint) {
   
 <body class="map-page">
 
-    <?php if (isset($_GET['horario_invalido']) || isset($_GET['horario_ocupado'])): ?>
-      <div class="reservation-notification" role="alert" aria-live="assertive">
-        <?= isset($_GET['horario_ocupado'])
-          ? 'Esse horário já está reservado para essa sala. Escolha outro.'
-          : 'O horário de término deve ser posterior ao horário de início.' ?>
+    <?php if (
+      isset($_GET['horario_invalido']) ||
+      isset($_GET['horario_ocupado']) ||
+      isset($_GET['reserva_institucional_sucesso']) ||
+      isset($_GET['reserva_institucional_invalida']) ||
+      isset($_GET['reserva_institucional_ocupada']) ||
+      isset($_GET['reserva_institucional_erro'])
+    ): ?>
+      <div class="reservation-notification<?= isset($_GET['reserva_institucional_sucesso']) ? ' is-success' : '' ?>" role="alert" aria-live="assertive">
+        <?php if (isset($_GET['reserva_institucional_sucesso'])): ?>
+          Reserva institucional solicitada com sucesso.
+        <?php elseif (isset($_GET['reserva_institucional_ocupada'])): ?>
+          Há conflito de horário em alguma data do período selecionado.
+        <?php elseif (isset($_GET['reserva_institucional_invalida'])): ?>
+          Confira os dados e o período da reserva institucional.
+        <?php elseif (isset($_GET['reserva_institucional_erro'])): ?>
+          Não foi possível criar a reserva institucional.
+        <?php elseif (isset($_GET['horario_ocupado'])): ?>
+          Esse horário já está reservado para essa sala. Escolha outro.
+        <?php else: ?>
+          O horário de término deve ser posterior ao horário de início.
+        <?php endif; ?>
       </div>
     <?php endif; ?>
 
@@ -210,6 +230,69 @@ if ($showMapHint) {
           <?php endif; ?>
         </section>
       </template>
+
+      <?php if ($isCoordinator): ?>
+      <template id="institutional-reservation-template">
+        <section class="institutional-reservation-panel" aria-label="Reserva institucional">
+          <header class="institutional-reservation-header">
+            <span class="selected-label">SOMENTE COORDENAÇÃO</span>
+            <h2>RESERVA INSTITUCIONAL</h2>
+            <p>Reserve o mesmo horário durante um período.</p>
+          </header>
+
+          <form method="POST" action="pcs_InstitutionalReservation.php" class="reservation-form">
+            <input type="hidden" name="slot_id" value="">
+            <div class="form-group">
+              <label for="institutional-topic">TÓPICO</label>
+              <input
+                type="text"
+                id="institutional-topic"
+                name="topic"
+                value="<?= htmlspecialchars($defaultTopic, ENT_QUOTES, 'UTF-8') ?>"
+                required
+              >
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="institutional-start-time">HORA DE INÍCIO</label>
+                <select id="institutional-start-time" name="start_time" required>
+                  <option value="">Selecione</option>
+                  <?php foreach (ReservationDB::getReservationPeriods() as $period): ?>
+                    <option value="<?= htmlspecialchars($period['start_time'], ENT_QUOTES, 'UTF-8') ?>">
+                      <?= htmlspecialchars($period['start_time'], ENT_QUOTES, 'UTF-8') ?>
+                    </option>
+                  <?php endforeach; ?>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="institutional-end-time">HORA DE TÉRMINO</label>
+                <select id="institutional-end-time" name="end_time" required disabled>
+                  <option value="">Selecione primeiro o horário de início</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="institutional-date-start">DATA INICIAL</label>
+                <input type="date" id="institutional-date-start" name="reservation_date" required>
+              </div>
+              <div class="form-group">
+                <label for="institutional-date-end">DATA FINAL</label>
+                <input type="date" id="institutional-date-end" name="reservation_date_end" required>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="institutional-reason">MOTIVO</label>
+              <input type="text" id="institutional-reason" name="reason" required>
+            </div>
+            <button type="submit" class="reserve-button">RESERVAR PERÍODO <span>→</span></button>
+          </form>
+        </section>
+      </template>
+      <?php endif; ?>
 
       <div id="panels-wrapper" class="modal-panels-wrapper"></div>
 
@@ -584,23 +667,40 @@ if ($showMapHint) {
         const mainContainer = document.getElementById("main-container");
         const siteNav = document.getElementById("site-nav");
         const slotTemplate = document.getElementById("slot-info-template");
+        const institutionalReservationTemplate = document.getElementById("institutional-reservation-template");
         const panelsWrapper = document.getElementById("panels-wrapper");
         const availabilityTemplate = document.getElementById("availability-template");
         const availabilityItemTemplate = document.getElementById("availability-item-template");
         const slotFeedback = document.getElementById("slot-feedback");
         let currentSlotPanel = null;
+        let currentInstitutionalPanel = null;
         let currentAvailabilityPanel = null;
         let selectionRequest = 0;
         let availabilityRequest = 0;
         let availabilityCloseTimer = null;
+        const isCoordinator = <?= json_encode($isCoordinator) ?>;
         const recessIntervals = <?= json_encode(ReservationDB::RECESS_INTERVALS) ?>;
 
         const initializeReservationForm = (panel) => {
-          const startTimeSelect = panel.querySelector("#start_time");
-          const endTimeSelect = panel.querySelector("#end_time");
+          const startTimeSelect = panel.querySelector('select[name="start_time"]');
+          const endTimeSelect = panel.querySelector('select[name="end_time"]');
 
           if (!startTimeSelect || !endTimeSelect) {
             return;
+          }
+
+          const reservationStartDate = panel.querySelector('input[name="reservation_date"]');
+          const reservationEndDate = panel.querySelector('input[name="reservation_date_end"]');
+          if (reservationStartDate && reservationEndDate) {
+            reservationStartDate.min = localDateValue();
+            reservationStartDate.value = localDateValue();
+            reservationEndDate.min = reservationStartDate.value;
+            reservationStartDate.addEventListener("change", () => {
+              reservationEndDate.min = reservationStartDate.value || localDateValue();
+              if (reservationEndDate.value && reservationEndDate.value < reservationStartDate.value) {
+                reservationEndDate.value = "";
+              }
+            });
           }
 
           startTimeSelect.addEventListener("change", () => {
@@ -651,8 +751,13 @@ if ($showMapHint) {
             availabilityCloseTimer = null;
           }
           panelsWrapper.classList.remove("has-availability");
+          panelsWrapper.classList.remove("has-institutional-reservation");
           panelsWrapper.querySelectorAll(".availability-panel").forEach((panel) => panel.remove());
           currentAvailabilityPanel = null;
+          if (currentInstitutionalPanel) {
+            currentInstitutionalPanel.remove();
+            currentInstitutionalPanel = null;
+          }
           if (currentSlotPanel) {
             currentSlotPanel.remove();
             currentSlotPanel = null;
@@ -1008,8 +1113,28 @@ if ($showMapHint) {
           if (currentSlotPanel) {
             currentSlotPanel.remove();
           }
+          if (currentInstitutionalPanel) {
+            currentInstitutionalPanel.remove();
+            currentInstitutionalPanel = null;
+          }
           currentSlotPanel = panel;
           panelsWrapper.append(panel);
+          if (isCoordinator && institutionalReservationTemplate) {
+            const institutionalClone = institutionalReservationTemplate.content.cloneNode(true);
+            const institutionalPanel = institutionalClone.querySelector(".institutional-reservation-panel");
+            if (!institutionalPanel) {
+              throw new Error("O template de reserva institucional está incompleto.");
+            }
+
+            const institutionalSlotId = institutionalPanel.querySelector('input[name="slot_id"]');
+            if (institutionalSlotId) {
+              institutionalSlotId.value = slot.id;
+            }
+            currentInstitutionalPanel = institutionalPanel;
+            panelsWrapper.append(institutionalClone);
+            panelsWrapper.classList.add("has-institutional-reservation");
+            initializeReservationForm(institutionalPanel);
+          }
           mainContainer.classList.add("has-selection");
           siteNav.hidden = true;
           restoreInformationForm.hidden = true;
