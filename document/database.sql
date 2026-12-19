@@ -24,9 +24,13 @@ CREATE TABLE reservation (
     reserved_slot_user_id INT NOT NULL,
     reserved_slot_slot_id INT NOT NULL,
     reserved_slot_topic VARCHAR(255) NOT NULL,
+
     reserved_slot_start_time TIME NOT NULL,
     reserved_slot_end_time TIME NOT NULL,
+
     reserved_slot_date DATE NOT NULL,
+    reserved_slot_date_end DATETIME, -- apenas para reservas instituicionais, qual o periodo que se repete
+
     reserved_slot_reason VARCHAR(255),
     reserved_slot_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     reserved_slot_status ENUM('pending', 'confirmed', 'rejected', 'cancelled')
