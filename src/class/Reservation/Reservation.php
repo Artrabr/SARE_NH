@@ -12,7 +12,8 @@ class Reservation
         private string $reservationDate,
         private ?string $reason,
         private string $reservedAt,
-        private string $status = 'pending'
+        private string $status = 'pending',
+        private ?string $reservationDateEnd = null // pode ser null ou nao
     ) {
     }
 
@@ -49,6 +50,11 @@ class Reservation
     public function getReservationDate(): string
     {
         return $this->reservationDate;
+    }
+
+    public function getReservationDateEnd(): ?string
+    {
+        return $this->reservationDateEnd;
     }
 
     public function getReason(): ?string

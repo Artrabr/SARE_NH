@@ -64,12 +64,14 @@ class ReservationDB
         $stmt = $this->pdo->prepare(
             "SELECT reserved_slot_start_time, reserved_slot_end_time
              FROM `reservation`
-             WHERE reserved_slot_date = :date
+             WHERE reserved_slot_date <= :range_end -- ta verificando se o bglh é maior mesmo pra n dar merda
+             AND COALESCE(DATE(reserved_slot_date_end), reserved_slot_date) >= :range_start
              AND reserved_slot_slot_id = :slot_id
              AND reserved_slot_status IN ('pending', 'confirmed')"
         );
         $stmt->execute([
-            'date' => $date,
+            'range_start' => $date, //ta pegando a range
+            'range_end' => $date,
             'slot_id' => $slotId,
         ]);
 
@@ -246,7 +248,8 @@ class ReservationDB
         int $slotId,
         string $reservationDate,
         string $startTime,
-        string $endTime
+        string $endTime,
+        ?string $reservationDateEnd = null // atualizacao com os horarios institucioansi
     ): bool
     {
         if (!$this->isAllowedStartTime($startTime) || $this->overlapsRecess($startTime, $endTime)) {
@@ -257,7 +260,8 @@ class ReservationDB
             $slotId,
             $reservationDate,
             $startTime,
-            $endTime
+            $endTime,
+            $reservationDateEnd
         );
         return !empty($conflictingReservations);
     }
@@ -291,13 +295,16 @@ class ReservationDB
         int $slotId,
         string $reservationDate,
         string $startTime,
-        string $endTime
+        string $endTime,
+        ?string $reservationDateEnd = null
     ): array
     {
+        $reservationDateEnd = $reservationDateEnd ?? $reservationDate;
         $sql = "SELECT reserved_slot_id
             FROM `reservation`
             WHERE reserved_slot_slot_id = :slot_id
-            AND reserved_slot_date = :reservation_date
+            AND reserved_slot_date <= :reservation_date_end
+            AND COALESCE(DATE(reserved_slot_date_end), reserved_slot_date) >= :reservation_date_start
             AND reserved_slot_status IN ('pending', 'confirmed')
             AND reserved_slot_start_time < :end_time
             AND reserved_slot_end_time > :start_time";
@@ -305,7 +312,8 @@ class ReservationDB
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute([
             'slot_id' => $slotId,
-            'reservation_date' => $reservationDate,
+            'reservation_date_start' => $reservationDate,
+            'reservation_date_end' => $reservationDateEnd,
             'start_time' => $startTime . ':00',
             'end_time' => $endTime . ':00',
         ]);
@@ -332,17 +340,19 @@ class ReservationDB
         $stmt = $this->pdo->prepare(
             'SELECT reserved_slot_id, reserved_slot_user_id, reserved_slot_slot_id,
                     reserved_slot_topic, reserved_slot_start_time, reserved_slot_end_time,
-                    reserved_slot_date, reserved_slot_reason, reserved_slot_at,
+                    reserved_slot_date, reserved_slot_date_end, reserved_slot_reason, reserved_slot_at,
                     reserved_slot_status
              FROM `reservation`
              WHERE reserved_slot_slot_id = :slot_id
-               AND reserved_slot_date = :reservation_date
+               AND reserved_slot_date <= :reservation_date_end
+               AND COALESCE(DATE(reserved_slot_date_end), reserved_slot_date) >= :reservation_date_start
                AND reserved_slot_status IN (\'pending\', \'confirmed\')
              ORDER BY reserved_slot_start_time'
         );
         $stmt->execute([
             'slot_id' => $slotId,
-            'reservation_date' => $reservationDate,
+            'reservation_date_start' => $reservationDate,
+            'reservation_date_end' => $reservationDate,
         ]);
 
         $reservations = [];
@@ -357,7 +367,8 @@ class ReservationDB
                 $row['reserved_slot_date'],
                 $row['reserved_slot_reason'],
                 $row['reserved_slot_at'],
-                $row['reserved_slot_status']
+                $row['reserved_slot_status'],
+                $row['reserved_slot_date_end']
             );
         }
 
@@ -443,7 +454,7 @@ class ReservationDB
         );
     }
     
-    //TODO: após a alteracao no banco que vou fazer agora, alterar o metodo para pegar
+    // metodo para pegar
     // reservas de um horario até outro de um (Y-m-d) até outro (Y-m-d) de uma sala 
     // especifica, e retornar um array de objetos Reservation
     public function createReservationInThisRange(
@@ -453,6 +464,7 @@ class ReservationDB
         string $startTime,
         string $endTime,
         string $reservationDate,
+        string $reservationDateEnd,
         ?string $reason
         ): Reservation 
     //cria uma reserva
@@ -461,12 +473,12 @@ class ReservationDB
             throw new InvalidArgumentException('A valid user, room, and non-empty topic are required');
         }
 
-        if (
+        if ( //verifica se o horario ta pegando, fire, pega esse portugues de mogo kdkskdsksd, nao aguento mais isso cara ;-;
             !preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/', $startTime) ||
             !preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/', $endTime) ||
             $endTime <= $startTime
         ) {
-            throw new InvalidArgumentException('A valid reservation time range is required');
+            throw new InvalidArgumentException('A valid reservation time range is required'); // assumo, aqui eu deixei o gpt escrever pq eu escrevi valyd
         }
 
         if (
@@ -476,7 +488,21 @@ class ReservationDB
             throw new InvalidArgumentException('A valid reservation date is required');
         }
 
-        if ($this->isReservationConflicting($slotId, $reservationDate, $startTime, $endTime)) {
+        if (
+            !preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $reservationDateEnd, $dateEndParts) ||
+            !checkdate((int) $dateEndParts[2], (int) $dateEndParts[3], (int) $dateEndParts[1]) ||
+            $reservationDateEnd < $reservationDate
+        ) {
+            throw new InvalidArgumentException('A valid reservation end date is required');
+        }
+
+        if ($this->isReservationConflicting(
+            $slotId,
+            $reservationDate,
+            $startTime,
+            $endTime,
+            $reservationDateEnd
+        )) {
             throw new DomainException('The selected time conflicts with an existing reservation');
         }
 
@@ -488,6 +514,7 @@ class ReservationDB
                 reserved_slot_start_time,
                 reserved_slot_end_time,
                 reserved_slot_date,
+                reserved_slot_date_end,
                 reserved_slot_reason
              ) VALUES (
                 :user_id,
@@ -496,6 +523,7 @@ class ReservationDB
                 :start_time,
                 :end_time,
                 :reservation_date,
+                :reservation_date_end,
                 :reason
              )'
         );
@@ -506,6 +534,7 @@ class ReservationDB
             'start_time' => $startTime,
             'end_time' => $endTime,
             'reservation_date' => $reservationDate,
+            'reservation_date_end' => $reservationDateEnd,
             'reason' => $reason,
         ]);
 
@@ -521,7 +550,8 @@ class ReservationDB
             $reservationDate,
             $reason,
             date('Y-m-d H:i:s'),
-            'pending'
+            'pending',
+            $reservationDateEnd
         );
     }
 
@@ -549,7 +579,8 @@ class ReservationDB
             'SELECT reserved_slot.reserved_slot_id, reserved_slot.reserved_slot_user_id,
                     reserved_slot.reserved_slot_slot_id, reserved_slot.reserved_slot_topic,
                     reserved_slot.reserved_slot_start_time, reserved_slot.reserved_slot_end_time,
-                    reserved_slot.reserved_slot_date, reserved_slot.reserved_slot_reason,
+                    reserved_slot.reserved_slot_date, reserved_slot.reserved_slot_date_end,
+                    reserved_slot.reserved_slot_reason,
                     reserved_slot.reserved_slot_at, reserved_slot.reserved_slot_status
              FROM `reservation` AS reserved_slot
              WHERE reserved_slot.reserved_slot_id = ?'
@@ -571,7 +602,8 @@ class ReservationDB
             $row['reserved_slot_date'],
             $row['reserved_slot_reason'],
             $row['reserved_slot_at'],
-            $row['reserved_slot_status']
+            $row['reserved_slot_status'],
+            $row['reserved_slot_date_end']
         );
     }
 
@@ -582,7 +614,8 @@ class ReservationDB
             'SELECT reserved_slot.reserved_slot_id, reserved_slot.reserved_slot_user_id,
                     reserved_slot.reserved_slot_slot_id, reserved_slot.reserved_slot_topic,
                     reserved_slot.reserved_slot_start_time, reserved_slot.reserved_slot_end_time,
-                    reserved_slot.reserved_slot_date, reserved_slot.reserved_slot_reason,
+                    reserved_slot.reserved_slot_date, reserved_slot.reserved_slot_date_end,
+                    reserved_slot.reserved_slot_reason,
                     reserved_slot.reserved_slot_at, reserved_slot.reserved_slot_status
              FROM `reservation` AS reserved_slot
              WHERE reserved_slot.reserved_slot_user_id = ?
@@ -602,7 +635,8 @@ class ReservationDB
                 $row['reserved_slot_date'],
                 $row['reserved_slot_reason'],
                 $row['reserved_slot_at'],
-                $row['reserved_slot_status']
+                $row['reserved_slot_status'],
+                $row['reserved_slot_date_end']
             );
         }
 
@@ -616,7 +650,8 @@ class ReservationDB
             'SELECT reserved_slot.reserved_slot_id, reserved_slot.reserved_slot_user_id,
                     reserved_slot.reserved_slot_slot_id, reserved_slot.reserved_slot_topic,
                     reserved_slot.reserved_slot_start_time, reserved_slot.reserved_slot_end_time,
-                    reserved_slot.reserved_slot_date, reserved_slot.reserved_slot_reason,
+                    reserved_slot.reserved_slot_date, reserved_slot.reserved_slot_date_end,
+                    reserved_slot.reserved_slot_reason,
                     reserved_slot.reserved_slot_at, reserved_slot.reserved_slot_status
              FROM `reservation` AS reserved_slot
              WHERE reserved_slot.reserved_slot_user_id = ? 
@@ -637,7 +672,8 @@ class ReservationDB
                 $row['reserved_slot_date'],
                 $row['reserved_slot_reason'],
                 $row['reserved_slot_at'],
-                $row['reserved_slot_status']
+                $row['reserved_slot_status'],
+                $row['reserved_slot_date_end']
             );
         }
         return $reservations;
@@ -661,7 +697,8 @@ class ReservationDB
         $sql = 'SELECT reserved_slot.reserved_slot_id, reserved_slot.reserved_slot_user_id,
                        reserved_slot.reserved_slot_slot_id, reserved_slot.reserved_slot_topic,
                        reserved_slot.reserved_slot_start_time, reserved_slot.reserved_slot_end_time,
-                       reserved_slot.reserved_slot_date, reserved_slot.reserved_slot_reason,
+                       reserved_slot.reserved_slot_date, reserved_slot.reserved_slot_date_end,
+                       reserved_slot.reserved_slot_reason,
                        reserved_slot.reserved_slot_at, reserved_slot.reserved_slot_status
                 FROM `reservation` AS reserved_slot
                 WHERE reserved_slot.reserved_slot_user_id = ?
@@ -669,7 +706,8 @@ class ReservationDB
         $parameters = [$userId, $status];
 
         if ($startDate !== null) {
-            $sql .= ' AND reserved_slot.reserved_slot_date >= ?';
+            $sql .= ' AND COALESCE(DATE(reserved_slot.reserved_slot_date_end), reserved_slot.reserved_slot_date) >= ?';
+            /*COALESCE é uma função SQL: retorna o primeiro valor que não seja NULL --> pega o higthtec*/
             $parameters[] = $startDate;
         }
 
@@ -694,7 +732,8 @@ class ReservationDB
                 $row['reserved_slot_date'],
                 $row['reserved_slot_reason'],
                 $row['reserved_slot_at'],
-                $row['reserved_slot_status']
+                $row['reserved_slot_status'],
+                $row['reserved_slot_date_end']
             );
         }
 
@@ -712,6 +751,7 @@ class ReservationDB
                 reserved_slot_start_time,
                 reserved_slot_end_time,
                 reserved_slot_date,
+                reserved_slot_date_end,
                 reserved_slot_reason,
                 reserved_slot_at,
                 reserved_slot_status
@@ -746,7 +786,8 @@ class ReservationDB
                 $row['reserved_slot_date'],
                 $row['reserved_slot_reason'],
                 $row['reserved_slot_at'],
-                $row['reserved_slot_status']
+                $row['reserved_slot_status'],
+                $row['reserved_slot_date_end']
             );
         }
 
