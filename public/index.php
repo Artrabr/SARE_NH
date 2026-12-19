@@ -145,20 +145,7 @@ if ($showMapHint) {
                     <th>DATA</th>
                   </tr>
                 </thead>
-                <tbody>
-                  <tr>
-                    <td class="usuario">
-                      <div class="user-avatar">JS</div>
-                      <div class="user-info">
-                        <strong>João da Silva</strong>
-                      </div>
-                    </td>
-                    <td>14:00</td>
-                    <td>16:00</td>
-                    <td>Reunião do projeto</td>
-                    <td>xx/xx/xxxx</td>
-                  </tr>
-                </tbody>
+                <tbody data-slot-reservations></tbody>
               </table>
             </div>
             <button type="button" class="btn btn-primary" data-show-availability>Ver disponibilidades</button>
@@ -947,6 +934,59 @@ if ($showMapHint) {
           panel.querySelector("[data-slot-institutional-name]").textContent = slot.institutionalName;
           panel.querySelector("[data-slot-name]").textContent = slot.name;
           panel.querySelector("[data-slot-description]").textContent = slot.description;
+          const reservationBody = panel.querySelector("[data-slot-reservations]");
+          const reservations = Array.isArray(slot.reservations)
+            ? slot.reservations.slice(0, 3)
+            : [];
+          if (reservationBody) {
+            if (reservations.length === 0) {
+              const row = document.createElement("tr");
+              const cell = document.createElement("td");
+              cell.colSpan = 5;
+              cell.textContent = "Nenhuma reserva futura encontrada.";
+              row.append(cell);
+              reservationBody.append(row);
+            } else {
+              reservations.forEach((reservation) => {
+                const row = document.createElement("tr");
+                const userCell = document.createElement("td");
+                userCell.className = "usuario";
+
+                const avatar = document.createElement("div");
+                avatar.className = "user-avatar";
+                const userName = reservation.userName || "Usuário";
+                avatar.textContent = Array.from(
+                  userName.trim().split(/\s+/).slice(0, 2),
+                  (part) => Array.from(part)[0] || ""
+                ).join("").toUpperCase();
+
+                const userInfo = document.createElement("div");
+                userInfo.className = "user-info";
+                const name = document.createElement("strong");
+                name.textContent = userName;
+                userInfo.append(name);
+                userCell.append(avatar, userInfo);
+
+                const startCell = document.createElement("td");
+                startCell.textContent = reservation.startTime;
+                const endCell = document.createElement("td");
+                endCell.textContent = reservation.endTime;
+                const reasonCell = document.createElement("td");
+                reasonCell.textContent = reservation.reason || "Não informado";
+                const dateCell = document.createElement("td");
+                const startDate = formatDateLabel(reservation.date);
+                const endDate = reservation.dateEnd
+                  ? formatDateLabel(reservation.dateEnd)
+                  : "";
+                dateCell.textContent = endDate && endDate !== startDate
+                  ? `${startDate} – ${endDate}`
+                  : startDate;
+
+                row.append(userCell, startCell, endCell, reasonCell, dateCell);
+                reservationBody.append(row);
+              });
+            }
+          }
           const reservationSlotId = panel.querySelector('input[name="slot_id"]');
           if (reservationSlotId) {
             reservationSlotId.value = slot.id;

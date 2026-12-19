@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/../../bootstrap.php';
 require_once SLOT_PATH . 'SlotDB.php';
+require_once CLASS_PATH . 'Reservation/ReservationDB.php';
 require_once DATA_PATH . 'Connection.php';
 
 header('Content-Type: application/json; charset=utf-8');
@@ -32,10 +33,14 @@ if ($slotId !== null) {
 }
 
 try {
-    $slotDb = new SlotDB(Connection::Connect());
+    $pdo = Connection::Connect();
+    $slotDb = new SlotDB($pdo);
     $slot = $slotId !== null
         ? $slotDb->getSlotByID($slotId)
         : $slotDb->getSlotByInstitutionalName($institutionalName);
+    $reservations = $slot === null
+        ? []
+        : (new ReservationDB($pdo))->getUpcomingReservationsBySlot($slot->getId());
 } catch (PDOException $error) {
     error_log($error->getMessage());
     respondWithJson(['error' => 'Não foi possível consultar os dados da sala.'], 500);
@@ -50,4 +55,14 @@ respondWithJson([
     'name' => $slot->getName(),
     'institutionalName' => $slot->getInstitutionalName(),
     'description' => $slot->getDescription(),
+    'reservations' => array_map(static function (array $reservation): array {
+        return [
+            'userName' => $reservation['user_name'],
+            'startTime' => substr($reservation['reserved_slot_start_time'], 0, 5),
+            'endTime' => substr($reservation['reserved_slot_end_time'], 0, 5),
+            'reason' => $reservation['reserved_slot_reason'],
+            'date' => $reservation['reserved_slot_date'],
+            'dateEnd' => $reservation['reserved_slot_date_end'],
+        ];
+    }, $reservations),
 ], 200);
