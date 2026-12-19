@@ -442,6 +442,88 @@ class ReservationDB
             'pending'
         );
     }
+    
+    //TODO: após a alteracao no banco que vou fazer agora, alterar o metodo para pegar
+    // reservas de um horario até outro de um (Y-m-d) até outro (Y-m-d) de uma sala 
+    // especifica, e retornar um array de objetos Reservation
+    public function createReservationInThisRange(
+        int $userId,
+        int $slotId,
+        string $topic,
+        string $startTime,
+        string $endTime,
+        string $reservationDate,
+        ?string $reason
+        ): Reservation 
+    //cria uma reserva
+    {
+        if ($userId < 1 || $slotId < 1 || trim($topic) === '') {
+            throw new InvalidArgumentException('A valid user, room, and non-empty topic are required');
+        }
+
+        if (
+            !preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/', $startTime) ||
+            !preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/', $endTime) ||
+            $endTime <= $startTime
+        ) {
+            throw new InvalidArgumentException('A valid reservation time range is required');
+        }
+
+        if (
+            !preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $reservationDate, $dateParts) ||
+            !checkdate((int) $dateParts[2], (int) $dateParts[3], (int) $dateParts[1])
+        ) {
+            throw new InvalidArgumentException('A valid reservation date is required');
+        }
+
+        if ($this->isReservationConflicting($slotId, $reservationDate, $startTime, $endTime)) {
+            throw new DomainException('The selected time conflicts with an existing reservation');
+        }
+
+        $stmt = $this->pdo->prepare(
+            'INSERT INTO `reservation` (
+                reserved_slot_user_id,
+                reserved_slot_slot_id,
+                reserved_slot_topic,
+                reserved_slot_start_time,
+                reserved_slot_end_time,
+                reserved_slot_date,
+                reserved_slot_reason
+             ) VALUES (
+                :user_id,
+                :slot_id,
+                :topic,
+                :start_time,
+                :end_time,
+                :reservation_date,
+                :reason
+             )'
+        );
+        $stmt->execute([
+            'user_id' => $userId,
+            'slot_id' => $slotId,
+            'topic' => trim($topic),
+            'start_time' => $startTime,
+            'end_time' => $endTime,
+            'reservation_date' => $reservationDate,
+            'reason' => $reason,
+        ]);
+
+        $reservationId = (int) $this->pdo->lastInsertId();
+
+        return new Reservation(
+            $reservationId,
+            $userId,
+            $slotId,
+            trim($topic),
+            $startTime,
+            $endTime,
+            $reservationDate,
+            $reason,
+            date('Y-m-d H:i:s'),
+            'pending'
+        );
+    }
 
     public function updateReservationStatus(int $id, string $status): bool
     {
@@ -702,44 +784,40 @@ class ReservationDB
         return $reservationId === false ? null : (int) $reservationId;
     }
 
-    //TODO: function getReservationDatesByRange($startDate, $endDate, $slotId = null) : array {}
-
+    function getReservationDatesByRange($startDate, $endDate, $slotId = null, $status = null) : array
     // a função deve retornar datas distintas (Y-m-d) no intervalo com ao menos uma reserva pendente ou confirmada,
     // limitando à sala informada quando $slotId não for null.
-
-    function getReservationDatesByRange($startDate, $endDate, $slotId = null, $status = null) : array
     {
-    
-    if($status !== null && /*in_array pra verificar em tudo*/!in_array($status, ['pending', 'confirmed','rejected','cancelled'], true)) {
-        throw new InvalidArgumentException('Invalid status. Allowed values are "pending" or "confirmed".');
-    }
-    $sql = 'SELECT
-            DISTINCT reserved_slot_date -- retorna apenas datas distintas sem dupe
-            FROM `reservation`
-            WHERE reserved_slot_date BETWEEN ? AND ?
-            '. ($status !== null ? 'AND reserved_slot_status = ?' : '') . ' 
-            '. ($slotId !== null ? 'AND reserved_slot_slot_id = ?' : '') . '
-            ORDER BY reserved_slot_date ASC';
-            //se $status for diferente de null, adiciona a condição AND reserved_slot_status = ? na query
-            //se #slotId for diferente de null, adiciona a condição AND reserved_slot_slot_id = ? na query
-            $params = [$startDate, $endDate];
+        if($status !== null && /*in_array pra verificar em tudo*/!in_array($status, ['pending', 'confirmed','rejected','cancelled'], true)) {
+            throw new InvalidArgumentException('Invalid status. Allowed values are "pending" or "confirmed".');
+        }
+        $sql = 'SELECT
+                DISTINCT reserved_slot_date -- retorna apenas datas distintas sem dupe
+                FROM `reservation`
+                WHERE reserved_slot_date BETWEEN ? AND ?
+                '. ($status !== null ? 'AND reserved_slot_status = ?' : '') . ' 
+                '. ($slotId !== null ? 'AND reserved_slot_slot_id = ?' : '') . '
+                ORDER BY reserved_slot_date ASC';
+                //se $status for diferente de null, adiciona a condição AND reserved_slot_status = ? na query
+                //se #slotId for diferente de null, adiciona a condição AND reserved_slot_slot_id = ? na query
+                $params = [$startDate, $endDate];
 
-            // cada "?" adicionado ao SQL tem o seu valor adicionado a $params logo ao lado
-            if ($status !== null) {
-                $sql .= ' AND reserved_slot_status = ?'; //adiciona a condição AND reserved_slot_status = ? na query
-                $params[] = $status; //faz tipo um .append
-            }
+                // cada "?" adicionado ao SQL tem o seu valor adicionado a $params logo ao lado
+                if ($status !== null) {
+                    $sql .= ' AND reserved_slot_status = ?'; //adiciona a condição AND reserved_slot_status = ? na query
+                    $params[] = $status; //faz tipo um .append
+                }
 
-            if ($slotId !== null) {
-                $sql .= ' AND reserved_slot_slot_id = ?'; //add mais um paramentro no sql
-                $params[] = $slotId; //faz tipo um .append
-            }
+                if ($slotId !== null) {
+                    $sql .= ' AND reserved_slot_slot_id = ?'; //add mais um paramentro no sql
+                    $params[] = $slotId; //faz tipo um .append
+                }
 
-            $sql .= ' ORDER BY reserved_slot_date ASC'; //finaliza o sql
+                $sql .= ' ORDER BY reserved_slot_date ASC'; //finaliza o sql
 
-            $stmt = $this->pdo->prepare($sql);
-            $stmt->execute($params);
+                $stmt = $this->pdo->prepare($sql);
+                $stmt->execute($params);
 
-            return $stmt->fetchAll(PDO::FETCH_COLUMN);
+                return $stmt->fetchAll(PDO::FETCH_COLUMN);
     }
 }
