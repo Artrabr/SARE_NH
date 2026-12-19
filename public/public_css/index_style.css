@@ -379,9 +379,14 @@ a {
 }
 
 .usuario {
+  vertical-align: middle;
+}
+
+.usuario-content {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
 }
 
 .user-avatar {
@@ -775,7 +780,10 @@ body {
 .reservation-table th:nth-child(5) { width: 20%; }
 
 .usuario {
-  min-width: 0;
+  vertical-align: middle;
+}
+
+.usuario-content {
   gap: 5px;
 }
 

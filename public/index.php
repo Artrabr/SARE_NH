@@ -965,7 +965,10 @@ if ($showMapHint) {
                 const name = document.createElement("strong");
                 name.textContent = userName;
                 userInfo.append(name);
-                userCell.append(avatar, userInfo);
+                const userContent = document.createElement("div");
+                userContent.className = "usuario-content";
+                userContent.append(avatar, userInfo);
+                userCell.append(userContent);
 
                 const startCell = document.createElement("td");
                 startCell.textContent = reservation.startTime;
